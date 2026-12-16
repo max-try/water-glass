@@ -16,6 +16,10 @@ const events = (run.stdout ?? "").split("\n").flatMap(line => { try { return [JS
 const win = events.filter(e => e.type === "rate_limit_event").map(e => e.rate_limit_info?.unifiedWindows).filter(w => typeof w?.five_hour?.utilization === "number").at(-1);
 if (!win) stop("No usage in the answer: " + String(events.findLast(e => e.type === "result")?.result ?? run.error?.message ?? "no reply").slice(0, 200));
 
+// What this check itself cost, so that anyone can see it in the run's log. It counts only tokens.
+const cost = events.findLast(e => e.type === "result"), models = Object.entries(cost?.modelUsage ?? {});
+for (const [name, u] of models) console.log(`this check: ${name}, ${u.inputTokens} in, ${u.cacheCreationInputTokens} cache write, ${u.cacheReadInputTokens} cache read, ${u.outputTokens} out, worth $${u.costUSD}`);
+
 const old = existsSync(FILE) ? JSON.parse(readFileSync(FILE, "utf8")) : null;
 const day = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE }).format(now);
 const { utilization: used, resetsAt } = win.five_hour;
