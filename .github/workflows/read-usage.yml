@@ -2,17 +2,15 @@ name: Read usage
 
 on:
   schedule:
-    - cron: "11,41 * * * *" # every half hour. GitHub can start a run some minutes late
+    - cron: "11,41 * * * *" # only a spare: GitHub can start these hours late. The job "next" below keeps the readings going
   workflow_dispatch: # the "Run workflow" button
 
 permissions:
   contents: write # only to save water.json in this project
 
-concurrency:
-  group: read-usage
-
 jobs:
   read:
+    concurrency: read-usage
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -46,3 +44,25 @@ jobs:
           git add -f water.json
           git -c user.name="water-glass" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Newest reading"
           git push -fq origin newest:data
+
+  # Starts the next reading. The environment holds this job for 15 minutes first, and no machine runs meanwhile.
+  # To stop the readings: Actions > Read usage > "..." > Disable workflow.
+  next:
+    needs: read
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: wait-15-minutes
+    permissions:
+      actions: write # only to start this same workflow again
+    steps:
+      - name: Start the next reading
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          newest=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/read-usage.yml/runs?per_page=1" --jq '.workflow_runs[0].id')
+          # Without the 15-minute timer on the environment this would go round and round, so then it stops here
+          started=$(date -d "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .run_started_at)" +%s)
+          [ $(( $(date +%s) - started )) -ge 600 ] || { echo "::warning::The environment wait-15-minutes has no wait timer"; exit 0; }
+          # A newer run (the button, or the spare clock) goes on by itself, so there is always only 1 chain
+          if [ "$newest" = "$GITHUB_RUN_ID" ]; then gh workflow run read-usage.yml -R "$GITHUB_REPOSITORY" --ref main; else echo "A newer run goes on"; fi
