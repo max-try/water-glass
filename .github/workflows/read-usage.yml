@@ -1,0 +1,48 @@
+name: Read usage
+
+on:
+  schedule:
+    - cron: "11,41 * * * *" # every half hour. GitHub can start a run some minutes late
+  workflow_dispatch: # the "Run workflow" button
+
+permissions:
+  contents: write # only to save water.json in this project
+
+concurrency:
+  group: read-usage
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get the last reading
+        run: |
+          if git ls-remote --exit-code origin refs/heads/data > /dev/null; then
+            git fetch --depth=1 origin data
+            git show FETCH_HEAD:water.json > water.json
+          fi
+
+      - name: Install Anthropic's command-line tool
+        run: npm install -g @anthropic-ai/claude-code@2.1.349
+
+      - name: Read the usage
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          DISABLE_AUTOUPDATER: "1"
+          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
+        run: node update.mjs
+
+      # The branch "data" always holds 1 commit with the newest file, so no half-hourly history piles up in public.
+      - name: Save the reading
+        run: |
+          [ -f water.json ] || exit 0
+          cp water.json /tmp/water.json
+          git checkout --orphan newest
+          git rm -rfq --cached .
+          cp /tmp/water.json water.json
+          git add -f water.json
+          git -c user.name="water-glass" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Newest reading"
+          git push -fq origin newest:data
