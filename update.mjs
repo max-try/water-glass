@@ -3,7 +3,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-const FILE = process.env.WATER_FILE ?? "water.json", ZONE = "Asia/Jerusalem";
+const FILE = process.env.WATER_FILE ?? "water.json", ZONE = process.env.ZONE || "UTC";   // the time zone of the days: the secret ZONE
 const now = process.env.TEST_NOW ? new Date(process.env.TEST_NOW) : new Date();
 const token = (process.env.CLAUDE_CODE_OAUTH_TOKEN ?? "").replace(/\s+/g, "");
 const stop = words => { console.log("::warning::" + words); process.exit(0); };   // no reading: the last one stays, and the widget shows its time
